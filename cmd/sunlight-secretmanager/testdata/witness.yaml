@@ -1,0 +1,17 @@
+listen:
+  - ":443"
+
+dynamodb:
+  region: us-west-2
+  table: sunlight
+
+witness:
+  name: witness.test.tld
+  monitoringprefix: https://mon.witness.test.tld
+  secret: /path/to/witness.seed
+  s3region: us-west-2
+  s3bucket: test-bucket
+  s3keyprefix: witness/
+  mirrorname: oid/1.3.6.1.4.1.44947.99
+  mirrorloglists:
+    - /etc/sunlight-mirror-logs.txt
