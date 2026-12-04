@@ -1,8 +1,9 @@
 // sunlight-secretmanager ensures that Sunlight CT Log instances have access to
 // their secret key material. In particular, it reads the log's config file,
-// extracts the paths at which each log in that config expects to find its
-// key material, fetches the corresponding secrets from the AWS Secrets Manager
-// API, and writes the secrets to the expected location.
+// extracts the paths at which each log (and the witness, if configured) in that
+// config expects to find its key material, fetches the corresponding secrets
+// from the AWS Secrets Manager API, and writes the secrets to the expected
+// location.
 //
 // Usage:
 //
@@ -54,7 +55,7 @@ func main() {
 	smClient := secretsmanager.NewFromConfig(cfg)
 
 	for _, logConf := range config.Logs {
-		seed, err := getOrCreateSeed(ctx, filepath.Base(logConf.Secret), logConf.Inception, smClient)
+		seed, err := getOrCreateSeed(ctx, smClient, filepath.Base(logConf.Secret), inceptionCheck(logConf.Inception, time.Now()))
 		if err != nil {
 			log.Fatalf("Error getting seed for log %q: %v", logConf.ShortName, err)
 		}
@@ -64,17 +65,47 @@ func main() {
 			log.Fatalf("Error persisting seed for log %q: %v", logConf.ShortName, err)
 		}
 	}
+
+	if config.Witness.Name != "" {
+		seed, err := getOrCreateSeed(ctx, smClient, filepath.Base(config.Witness.Secret), nil)
+		if err != nil {
+			log.Fatalf("Error getting seed for witness %q: %v", config.Witness.Name, err)
+		}
+
+		err = writeFile(config.Witness.Secret, seed, *fileSystemFlag)
+		if err != nil {
+			log.Fatalf("Error persisting seed for witness %q: %v", config.Witness.Name, err)
+		}
+	}
 }
 
-func getOrCreateSeed(ctx context.Context, id string, inception string, smClient SecretsManager) ([]byte, error) {
+// inceptionCheck returns a function, for use with getOrCreateSeed, which only
+// allows creating a log's seed on its Inception date.
+func inceptionCheck(inception string, now time.Time) func() error {
+	return func() error {
+		if now.Format(time.DateOnly) != inception {
+			return errors.New("log has empty seed, but today is not the Inception date")
+		}
+
+		return nil
+	}
+}
+
+// getOrCreateSeed fetches the seed with the given ID. If the seed is empty, it
+// creates and stores a new one, unless mayCreate is not nil and returns an
+// error.
+func getOrCreateSeed(ctx context.Context, smClient SecretsManager, id string, mayCreate func() error) ([]byte, error) {
 	seed, err := fetchSeed(ctx, smClient, id)
 	if err != nil {
 		return nil, fmt.Errorf("error fetching seed: %w", err)
 	}
 
 	if len(seed) == 0 {
-		if time.Now().Format(time.DateOnly) != inception {
-			return nil, errors.New("log has empty seed, but today is not the Inception date")
+		if mayCreate != nil {
+			err = mayCreate()
+			if err != nil {
+				return nil, err
+			}
 		}
 
 		seed, err = createSeed(ctx, smClient, id)

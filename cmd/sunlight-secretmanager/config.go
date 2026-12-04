@@ -8,9 +8,24 @@ import (
 )
 
 // config is a subset of Sunlight's Config. We use it to load config information
-// about each log.
+// about each log, and about the optional witness.
 type config struct {
-	Logs []logConfig
+	Logs    []logConfig
+	Witness witnessConfig
+}
+
+// witnessConfig is a subset of Sunlight's Witness config. We use it to load just
+// the info we need about the witness. The witness (and its mirror, if any)
+// derives all its keys from a single seed.
+type witnessConfig struct {
+	// Name is the cosigner name of the witness. Sunlight only runs the witness
+	// if it is set. We use it for logging purposes.
+	Name string
+	// Secret is the path to the file where the sunlight instance expects to
+	// find the witness's secret seed. We write the seed to this path. Unlike
+	// for logs, if the secret retrieved from AWS is empty,
+	// sunlight-secretmanager always creates a new one.
+	Secret string
 }
 
 // logConfig is a subset of Sunlight's LogConfig. We use it to load just the
@@ -31,7 +46,7 @@ type logConfig struct {
 	Secret string
 }
 
-// loadConfig takes path to a yaml file and returns the seeds in that log file.
+// loadConfig takes path to a yaml file and returns the seeds in that config file.
 // Exported for use in main.go.
 func loadConfig(configFile string) (*config, error) {
 	yml, err := os.ReadFile(configFile)
@@ -45,8 +60,13 @@ func loadConfig(configFile string) (*config, error) {
 		return nil, fmt.Errorf("parsing config file %q: %w", configFile, err)
 	}
 
-	if len(sunlightConfig.Logs) == 0 {
-		return nil, fmt.Errorf("no logs found in config file %q", configFile)
+	witness := sunlightConfig.Witness
+	if (witness.Name == "") != (witness.Secret == "") {
+		return nil, fmt.Errorf("incomplete config for witness %q in config file %q", witness.Name, configFile)
+	}
+
+	if len(sunlightConfig.Logs) == 0 && witness.Name == "" {
+		return nil, fmt.Errorf("no logs or witness found in config file %q", configFile)
 	}
 
 	for _, log := range sunlightConfig.Logs {
