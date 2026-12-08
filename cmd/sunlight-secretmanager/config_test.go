@@ -32,19 +32,60 @@ func TestLoadConfig(t *testing.T) {
 			name:    "empty",
 			input:   "empty.yaml",
 			want:    nil,
-			wantErr: "no logs found in config file", // an empty file is valid yaml
+			wantErr: "no logs or witness found in config file", // an empty file is valid yaml
 		},
 		{
 			name:    "no logs",
 			input:   "nologs.yaml",
 			want:    nil,
-			wantErr: "no logs found in config file",
+			wantErr: "no logs or witness found in config file",
 		},
 		{
 			name:    "incomplete",
 			input:   "missingkeys.yaml",
 			want:    nil,
 			wantErr: "incomplete config for log",
+		},
+		{
+			name:    "witness without secret",
+			input:   "witnessnosecret.yaml",
+			want:    nil,
+			wantErr: "incomplete config for witness",
+		},
+		{
+			name:    "witness without name",
+			input:   "witnessnoname.yaml",
+			want:    nil,
+			wantErr: "incomplete config for witness",
+		},
+		{
+			name:  "witness only",
+			input: "witness.yaml",
+			want: &config{
+				Witness: witnessConfig{
+					Name:   "witness.test.tld",
+					Secret: "/path/to/witness.seed",
+				},
+			},
+			wantErr: "",
+		},
+		{
+			name:  "logs and witness",
+			input: "logsandwitness.yaml",
+			want: &config{
+				Logs: []logConfig{
+					{ //nolint:gosec // gosec thinks this is a hardcoded credential
+						ShortName: "shard1",
+						Inception: "2024-08-07",
+						Secret:    "/path/to/shard1.seed",
+					},
+				},
+				Witness: witnessConfig{
+					Name:   "witness.test.tld",
+					Secret: "/path/to/witness.seed",
+				},
+			},
+			wantErr: "",
 		},
 		{
 			name:  "happy path",
